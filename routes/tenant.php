@@ -2,28 +2,48 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\FileController;
+use App\Http\Controllers\NoteController;
+use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 use Stancl\Tenancy\Middleware\InitializeTenancyByDomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
-
-/*
-|--------------------------------------------------------------------------
-| Tenant Routes
-|--------------------------------------------------------------------------
-|
-| Here you can register the tenant routes for your application.
-| These routes are loaded by the TenantRouteServiceProvider.
-|
-| Feel free to customize them however you want. Good luck!
-|
-*/
 
 Route::middleware([
     'web',
     InitializeTenancyByDomain::class,
     PreventAccessFromCentralDomains::class,
 ])->group(function () {
+
+    // Página principal → redirige al dashboard o login
     Route::get('/', function () {
-        return 'This is your multi-tenant application. The id of the current tenant is ' . tenant('id');
+        return redirect()->route('dashboard');
     });
+
+    // Dashboard
+    Route::get('/dashboard', function () {
+        return view('dashboard', [
+            'notes' => \App\Models\Note::where('user_id', auth()->id())->latest()->get(),
+            'files' => \App\Models\File::where('user_id', auth()->id())->latest()->get(),
+        ]);
+    })->middleware(['auth', 'verified'])->name('dashboard');
+
+    // Perfil
+    Route::middleware('auth')->group(function () {
+        Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+        Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+        Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+
+        // Notes
+        Route::post('/notes', [NoteController::class, 'store'])->name('notes.store');
+        Route::delete('/notes/{note}', [NoteController::class, 'destroy'])->name('notes.destroy');
+
+        // Files
+        Route::post('/files', [FileController::class, 'store'])->name('files.store');
+        Route::delete('/files/{file}', [FileController::class, 'destroy'])->name('files.destroy');
+        Route::get('/files/{file}/download', [FileController::class, 'download'])->name('files.download');
+    });
+
+    // Auth (login, register, passwords)
+    require __DIR__.'/auth.php';
 });
